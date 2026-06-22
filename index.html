@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AS 접수 및 조회 시스템 - 데모</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { sans: ['Pretendard', 'sans-serif'] },
+      colors: {
+        brand: { 50:'#eff6ff', 100:'#dbeafe', 200:'#bfdbfe', 300:'#93c5fd', 400:'#60a5fa', 500:'#3b82f6', 600:'#2563eb', 700:'#1d4ed8', 800:'#1e3a5f', 900:'#0f1d2f' },
+      }
+    }
+  }
+}
+</script>
+<style>
+* { font-family: 'Pretendard', sans-serif; }
+body { background: #f8fafc; }
+.tabular-nums { font-variant-numeric: tabular-nums; }
+
+/* Toast */
+.toast {
+  position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 9999;
+  background: #1e3a5f; color: #fff; padding: 0.875rem 1.5rem; border-radius: 0.75rem;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.2); display: flex; align-items: center; gap: 0.75rem;
+  animation: toast-in 0.35s ease-out;
+  font-size: 0.9rem;
+}
+.toast.toast-success { background: #16a34a; }
+.toast.toast-error { background: #dc2626; }
+@keyframes toast-in { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* Modal */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  animation: fade-in 0.2s;
+}
+.modal-content {
+  background: #fff; border-radius: 1rem; box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+  max-width: 38rem; width: 100%; margin: 0 1rem; max-height: 90vh; overflow-y: auto;
+  animation: scale-in 0.25s ease-out;
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes scale-in { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* Status badge */
+.badge { display: inline-flex; align-items: center; padding: 0.2rem 0.7rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.badge-접수완료 { background: #dbeafe; color: #1d4ed8; }
+.badge-확인중 { background: #fef3c7; color: #b45309; }
+.badge-수리중 { background: #ede9fe; color: #7c3aed; }
+.badge-발송완료 { background: #dcfce7; color: #16a34a; }
+
+/* Progress step */
+.step { display: flex; flex-direction: column; align-items: center; position: relative; flex: 1; }
+.step-circle {
+  width: 2.5rem; height: 2.5rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 0.85rem; font-weight: 700; z-index: 2; transition: all 0.3s;
+}
+.step-circle.active { background: #2563eb; color: #fff; }
+.step-circle.done { background: #16a34a; color: #fff; }
+.step-circle.pending { background: #e2e8f0; color: #94a3b8; }
+.step-line { position: absolute; top: 1.25rem; left: 50%; width: 100%; height: 3px; z-index: 1; }
+.step-line.done { background: #16a34a; }
+.step-line.pending { background: #e2e8f0; }
+
+/* Table */
+.data-table { width: 100%; font-size: 0.875rem; border-collapse: collapse; }
+.data-table th { text-align: left; padding: 0.75rem 1rem; color: #64748b; font-weight: 500; border-bottom: 2px solid #f1f5f9; background: #fafbfc; }
+.data-table td { padding: 0.75rem 1rem; border-bottom: 1px solid #f1f5f9; }
+.data-table tr:hover td { background: #f8fafc; }
+
+/* Btn */
+.btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.6rem 1.2rem; border-radius: 0.5rem; font-size: 0.875rem; font-weight: 500; cursor: pointer; border: none; transition: all 0.15s; }
+.btn-primary { background: #2563eb; color: #fff; }
+.btn-primary:hover { background: #1d4ed8; }
+.btn-secondary { background: #fff; border: 1px solid #e2e8f0; color: #334155; }
+.btn-secondary:hover { background: #f8fafc; }
+.btn-success { background: #16a34a; color: #fff; }
+.btn-success:hover { background: #15803d; }
+.btn-sm { padding: 0.35rem 0.75rem; font-size: 0.8rem; }
+
+/* File upload area */
+.upload-area {
+  border: 2px dashed #cbd5e1; border-radius: 0.75rem; padding: 2rem; text-align: center;
+  cursor: pointer; transition: all 0.2s; background: #fafbfc;
+}
+.upload-area:hover { border-color: #2563eb; background: #eff6ff; }
+.upload-area.dragover { border-color: #2563eb; background: #dbeafe; }
+
+/* Sidebar */
+.sidebar-link { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 1rem; border-radius: 0.5rem; font-size: 0.875rem; transition: all 0.15s; color: #94a3b8; cursor: pointer; }
+.sidebar-link:hover { background: rgba(255,255,255,0.08); color: #e2e8f0; }
+.sidebar-link.active { background: #2563eb; color: #fff; font-weight: 600; }
+
+/* Tabs */
+.view-tab { padding: 0.5rem 1.25rem; font-size: 0.9rem; font-weight: 500; border-radius: 0.5rem; cursor: pointer; transition: all 0.15s; border: none; background: transparent; color: #64748b; }
+.view-tab.active { background: #2563eb; color: #fff; }
+.view-tab:not(.active):hover { background: #f1f5f9; color: #334155; }
+
+@media (max-width: 768px) {
+  .sidebar { display: none !important; }
+  .main-area { margin-left: 0 !important; }
+  .mobile-nav { display: flex !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- ===================== APP SHELL ===================== -->
+<div id="app" class="min-h-screen flex">
+
+  <!-- Sidebar (Admin) -->
+  <aside class="sidebar w-60 bg-brand-900 text-white flex-shrink-0 fixed top-0 left-0 h-full z-30 flex flex-col" id="sidebar" style="display:none">
+    <div class="p-5 border-b border-white/10">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center text-lg font-bold">A</div>
+        <div>
+          <div class="font-bold text-sm">AS 관리 시스템</div>
+          <div class="text-xs text-blue-300">관리자 패널</div>
+        </div>
+      </div>
+    </div>
+    <nav class="flex-1 p-3 space-y-1">
+      <div class="sidebar-link active" onclick="adminNav('dashboard')">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0a1 1 0 01-1-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 01-1 1"/></svg>
+        대시보드
+      </div>
+      <div class="sidebar-link" onclick="adminNav('list')">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        접수 목록
+      </div>
+      <div class="sidebar-link" onclick="adminNav('stats')">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6m6 0h6m-6 0V9a2 2 0 012-2h2a2 2 0 012 2v10m6 0v-4a2 2 0 00-2-2h-2a2 2 0 00-2 2v4"/></svg>
+        통계
+      </div>
+    </nav>
+    <div class="p-3 border-t border-white/10">
+      <div class="sidebar-link" onclick="switchView('customer')">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M11 15l-3-3m0 0l3-3m-3 3h8M3 12a9 9 0 1118 0 9 9 0 01-18 0z"/></svg>
+        고객 화면으로
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content Area -->
+  <div class="main-area flex-1 min-h-screen" id="mainArea">
+
+    <!-- ============== CUSTOMER VIEW ============== -->
+    <div id="customerView">
+      <!-- Customer Header -->
+      <header class="bg-white border-b border-gray-100 sticky top-0 z-20">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
+              <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            </div>
+            <div>
+              <div class="font-bold text-gray-900 text-sm leading-tight">제품 AS 접수센터</div>
+              <div class="text-xs text-gray-400">After-Service Portal</div>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <button class="view-tab active" id="tabRequest" onclick="customerNav('request')">AS 접수</button>
+            <button class="view-tab" id="tabLookup" onclick="customerNav('lookup')">진행조회</button>
+            <button class="text-xs text-gray-400 hover:text-blue-600 ml-2 underline" onclick="switchView('admin')">관리자</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Customer: AS Request Form -->
+      <div id="pageRequest" class="max-w-4xl mx-auto p-4 md:p-8">
+        <div class="mb-6">
+          <h1 class="text-2xl font-bold text-gray-900 mb-1">AS 접수하기</h1>
+          <p class="text-gray-500 text-sm">제품 정보와 고장 증상을 입력해 주세요. 접수 후 진행 상태를 실시간으로 확인할 수 있습니다.</p>
+        </div>
+
+        <form id="asForm" onsubmit="submitASRequest(event)" class="space-y-6">
+          <!-- Product Info -->
+          <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <h2 class="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+              <span class="w-6 h-6 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-xs font-bold">1</span>
+              제품 정보
+            </h2>
+            <div class="grid md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">모델명 <span class="text-red-500">*</span></label>
+                <select id="fModel" required class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                  <option value="">모델을 선택하세요</option>
+                  <option>AX-100 Pro (공기청정기)</option>
+                  <option>AX-200 Ultra (공기청정기)</option>
+                  <option>WP-300 (정수기)</option>
+                  <option>WP-500 Premium (정수기)</option>
+                  <option>HC-150 (가습기)</option>
+                  <option>VC-400 (무선청소기)</option>
+                  <option>기타 (직접입력)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">시리얼 번호 <span class="text-red-500">*</span></label>
+                <input id="fSerial" type="text" required placeholder="제품 뒷면 S/N 입력" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+              </div>
+            </div>
+          </div>
+
+          <!-- Customer Info -->
+          <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <h2 class="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+              <span class="w-6 h-6 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-xs font-bold">2</span>
+              고객 정보
+            </h2>
+            <div class="grid md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">이름 <span class="text-red-500">*</span></label>
+                <input id="fName" type="text" required placeholder="홍길동" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">연락처 <span class="text-red-500">*</span></label>
+                <input id="fPhone" type="tel" required placeholder="010-1234-5678" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+              </div>
+              <div class="md:col-span-2">
+                <label class="block text-sm font-medium text-gray-700 mb-1">회수 주소지 <span class="text-red-500">*</span></label>
+                <input id="fAddrPickup" type="text" required placeholder="택배 수거를 위한 주소" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+              </div>
+              <div class="md:col-span-2">
+                <label class="block text-sm font-medium text-gray-700 mb-1">수령 주소지</label>
+                <div class="flex items-center gap-2 mb-2">
+                  <input type="checkbox" id="fSameAddr" checked onchange="toggleSameAddr()" class="rounded">
+                  <label for="fSameAddr" class="text-sm text-gray-500">회수 주소지와 동일</label>
+                </div>
+                <input id="fAddrReturn" type="text" placeholder="수리 후 배송받을 주소" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none disabled:bg-gray-50 disabled:text-gray-400" disabled>
+              </div>
+            </div>
+          </div>
+
+          <!-- Symptom -->
+          <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <h2 class="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+              <span class="w-6 h-6 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-xs font-bold">3</span>
+              고장 증상
+            </h2>
+            <div class="space-y-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">증상 설명 <span class="text-red-500">*</span></label>
+                <textarea id="fSymptom" required rows="4" placeholder="제품의 고장 증상을 자세히 설명해 주세요.&#10;예) 전원은 켜지나 바람이 나오지 않습니다. 이상한 소음이 발생합니다." class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none"></textarea>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">사진/영상 첨부</label>
+                <div class="upload-area" id="uploadArea" onclick="document.getElementById('fFiles').click()" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="event.preventDefault();this.classList.remove('dragover');handleFiles(event.dataTransfer.files)">
+                  <input type="file" id="fFiles" multiple accept="image/*,video/*" class="hidden" onchange="handleFiles(this.files)">
+                  <svg class="w-10 h-10 text-gray-300 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                  <p class="text-sm text-gray-500">클릭하거나 파일을 드래그하세요</p>
+                  <p class="text-xs text-gray-400 mt-1">JPG, PNG, MP4 (최대 20MB)</p>
+                </div>
+                <div id="fileList" class="mt-3 space-y-2"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Privacy -->
+          <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <label class="flex items-start gap-3 cursor-pointer">
+              <input type="checkbox" id="fPrivacy" required class="rounded mt-0.5">
+              <span class="text-sm text-gray-600">
+                <span class="font-medium text-gray-900">[필수] 개인정보 수집 및 이용 동의</span><br>
+                AS 접수 및 처리를 위해 이름, 연락처, 주소를 수집합니다. 수집된 정보는 AS 완료 후 3개월 이내 파기됩니다.
+              </span>
+            </label>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-full justify-center py-3.5 text-base font-semibold rounded-xl">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            AS 접수하기
+          </button>
+        </form>
+      </div>
+
+      <!-- Customer: Lookup -->
+      <div id="pageLookup" class="max-w-4xl mx-auto p-4 md:p-8" style="display:none">
+        <div class="mb-6">
+          <h1 class="text-2xl font-bold text-gray-900 mb-1">진행 상태 조회</h1>
+          <p class="text-gray-500 text-sm">접수번호 또는 등록하신 연락처로 현재 처리 상태를 확인하세요.</p>
+        </div>
+
+        <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-100 mb-6">
+          <div class="flex gap-3">
+            <input id="lookupInput" type="text" placeholder="접수번호 (예: AS-2026-0001) 또는 연락처" class="flex-1 border border-gray-200 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" onkeydown="if(event.key==='Enter')lookupStatus()">
+            <button onclick="lookupStatus()" class="btn btn-primary px-6">조회</button>
+          </div>
+        </div>
+
+        <div id="lookupResult"></div>
+
+        <!-- Demo hint -->
+        <div class="mt-6 bg-blue-50 border border-blue-100 rounded-xl p-4">
+          <p class="text-sm text-blue-700 font-medium mb-2">데모 안내</p>
+          <p class="text-xs text-blue-600">아래 접수번호로 조회해 보세요:</p>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <button onclick="document.getElementById('lookupInput').value='AS-2026-0001';lookupStatus()" class="text-xs bg-white border border-blue-200 rounded-full px-3 py-1 hover:bg-blue-100 transition">AS-2026-0001</button>
+            <button onclick="document.getElementById('lookupInput').value='AS-2026-0002';lookupStatus()" class="text-xs bg-white border border-blue-200 rounded-full px-3 py-1 hover:bg-blue-100 transition">AS-2026-0002</button>
+            <button onclick="document.getElementById('lookupInput').value='AS-2026-0003';lookupStatus()" class="text-xs bg-white border border-blue-200 rounded-full px-3 py-1 hover:bg-blue-100 transition">AS-2026-0003</button>
+            <button onclick="document.getElementById('lookupInput').value='AS-2026-0004';lookupStatus()" class="text-xs bg-white border border-blue-200 rounded-full px-3 py-1 hover:bg-blue-100 transition">AS-2026-0004</button>
+            <button onclick="document.getElementById('lookupInput').value='010-9876-5432';lookupStatus()" class="text-xs bg-white border border-blue-200 rounded-full px-3 py-1 hover:bg-blue-100 transition">010-9876-5432</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Customer: Submit Success -->
+      <div id="pageSuccess" class="max-w-4xl mx-auto p-4 md:p-8" style="display:none">
+        <div class="bg-white rounded-2xl p-8 md:p-12 shadow-sm border border-gray-100 text-center">
+          <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+            <svg class="w-10 h-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+          </div>
+          <h2 class="text-2xl font-bold text-gray-900 mb-2">접수가 완료되었습니다</h2>
+          <p class="text-gray-500 mb-6">접수 내역을 확인하고, 진행 상태를 추적하세요.</p>
+          <div class="bg-gray-50 rounded-xl p-5 mb-6 inline-block">
+            <p class="text-sm text-gray-500 mb-1">접수번호</p>
+            <p class="text-3xl font-bold text-blue-600 tabular-nums" id="successTicket"></p>
+          </div>
+          <div class="text-sm text-gray-500 mb-6">
+            <p>카카오 알림톡으로 진행 상태가 안내됩니다.</p>
+          </div>
+          <div class="flex justify-center gap-3">
+            <button onclick="document.getElementById('lookupInput').value=document.getElementById('successTicket').textContent;customerNav('lookup');lookupStatus()" class="btn btn-primary">진행 상태 확인</button>
+            <button onclick="customerNav('request')" class="btn btn-secondary">새 접수하기</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============== ADMIN VIEW ============== -->
+    <div id="adminView" style="display:none">
+
+      <!-- Mobile Nav -->
+      <div class="mobile-nav bg-brand-900 text-white p-3 flex items-center justify-between" style="display:none">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-sm font-bold">A</div>
+          <span class="font-bold text-sm">AS 관리</span>
+        </div>
+        <div class="flex gap-1">
+          <button onclick="adminNav('dashboard')" class="text-xs px-2.5 py-1.5 rounded bg-white/10" id="mDash">대시보드</button>
+          <button onclick="adminNav('list')" class="text-xs px-2.5 py-1.5 rounded" id="mList">접수목록</button>
+          <button onclick="switchView('customer')" class="text-xs px-2.5 py-1.5 rounded text-blue-300">고객</button>
+        </div>
+      </div>
+
+      <!-- Admin Dashboard -->
+      <div id="adminDashboard" class="md:ml-60 p-4 md:p-8">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <h1 class="text-2xl font-bold text-gray-900">대시보드</h1>
+            <p class="text-sm text-gray-500">AS 접수 현황을 한눈에 확인하세요</p>
+          </div>
+          <div class="text-sm text-gray-400">2026년 6월 23일</div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+          <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+            <p class="text-xs text-gray-500 mb-1">전체 접수</p>
+            <p class="text-2xl font-bold text-gray-900 tabular-nums" id="kpiTotal">0</p>
+            <p class="text-xs text-green-600 mt-1">+3 이번 주</p>
+          </div>
+          <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+            <p class="text-xs text-gray-500 mb-1">처리중</p>
+            <p class="text-2xl font-bold text-amber-600 tabular-nums" id="kpiProcessing">0</p>
+            <p class="text-xs text-gray-400 mt-1">확인중 + 수리중</p>
+          </div>
+          <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+            <p class="text-xs text-gray-500 mb-1">발송완료</p>
+            <p class="text-2xl font-bold text-green-600 tabular-nums" id="kpiDone">0</p>
+            <p class="text-xs text-gray-400 mt-1">이번 달</p>
+          </div>
+          <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+            <p class="text-xs text-gray-500 mb-1">평균 처리일</p>
+            <p class="text-2xl font-bold text-blue-600 tabular-nums">3.2<span class="text-sm font-normal text-gray-400">일</span></p>
+            <p class="text-xs text-green-600 mt-1">-0.5일 전월 대비</p>
+          </div>
+        </div>
+
+        <!-- Status Distribution -->
+        <div class="grid md:grid-cols-3 gap-4 mb-8">
+          <div class="md:col-span-2 bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+            <h3 class="font-semibold text-gray-900 mb-4">최근 접수 건</h3>
+            <div class="overflow-x-auto">
+              <table class="data-table">
+                <thead><tr><th>접수번호</th><th>고객명</th><th>모델명</th><th>상태</th><th>접수일</th></tr></thead>
+                <tbody id="dashRecentTable"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+            <h3 class="font-semibold text-gray-900 mb-4">상태별 현황</h3>
+            <div class="space-y-4" id="statusBars"></div>
+            <div class="mt-6 pt-4 border-t border-gray-100">
+              <h4 class="text-sm font-medium text-gray-700 mb-3">모델별 접수</h4>
+              <div class="space-y-2" id="modelBars"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Alimtalk -->
+        <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+          <h3 class="font-semibold text-gray-900 mb-4">최근 알림톡 발송 내역</h3>
+          <div class="space-y-3" id="alimtalkLog"></div>
+        </div>
+      </div>
+
+      <!-- Admin List -->
+      <div id="adminList" class="md:ml-60 p-4 md:p-8" style="display:none">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+          <div>
+            <h1 class="text-2xl font-bold text-gray-900">접수 목록</h1>
+            <p class="text-sm text-gray-500">전체 AS 접수 건을 관리합니다</p>
+          </div>
+          <div class="flex gap-2 flex-wrap">
+            <select id="filterStatus" onchange="renderAdminList()" class="border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="">전체 상태</option>
+              <option>접수완료</option>
+              <option>확인중</option>
+              <option>수리중</option>
+              <option>발송완료</option>
+            </select>
+            <input id="filterSearch" type="text" placeholder="검색 (이름, 모델, 접수번호)" oninput="renderAdminList()" class="border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500 w-56">
+            <button onclick="showToast('엑셀 파일이 다운로드되었습니다','success')" class="btn btn-secondary btn-sm">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              엑셀 다운로드
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>접수번호</th><th>접수일</th><th>고객명</th><th>연락처</th><th>모델명</th><th>상태</th><th>송장번호</th><th>관리</th>
+                </tr>
+              </thead>
+              <tbody id="adminListTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Stats -->
+      <div id="adminStats" class="md:ml-60 p-4 md:p-8" style="display:none">
+        <div class="mb-6">
+          <h1 class="text-2xl font-bold text-gray-900">통계</h1>
+          <p class="text-sm text-gray-500">AS 처리 현황 통계를 확인합니다</p>
+        </div>
+        <div class="grid md:grid-cols-2 gap-6">
+          <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <h3 class="font-semibold text-gray-900 mb-4">월별 접수 추이</h3>
+            <div class="space-y-3">
+              <div class="flex items-center gap-3"><span class="text-sm text-gray-500 w-16">1월</span><div class="flex-1 bg-gray-100 rounded-full h-6"><div class="bg-blue-500 h-6 rounded-full flex items-center justify-end pr-2 text-xs text-white font-medium" style="width:45%">12건</div></div></div>
+              <div class="flex items-center gap-3"><span class="text-sm text-gray-500 w-16">2월</span><div class="flex-1 bg-gray-100 rounded-full h-6"><div class="bg-blue-500 h-6 rounded-full flex items-center justify-end pr-2 text-xs text-white font-medium" style="width:38%">10건</div></div></div>
+              <div class="flex items-center gap-3"><span class="text-sm text-gray-500 w-16">3월</span><div class="flex-1 bg-gray-100 rounded-full h-6"><div class="bg-blue-500 h-6 rounded-full flex items-center justify-end pr-2 text-xs text-white font-medium" style="width:60%">16건</div></div></div>
+              <div class="flex items-center gap-3"><span class="text-sm text-gray-500 w-16">4월</span><div class="flex-1 bg-gray-100 rounded-full h-6"><div class="bg-blue-500 h-6 rounded-full flex items-center justify-end pr-2 text-xs text-white font-medium" style="width:72%">19건</div></div></div>
+              <div class="flex items-center gap-3"><span class="text-sm text-gray-500 w-16">5월</span><div class="flex-1 bg-gray-100 rounded-full h-6"><div class="bg-blue-500 h-6 rounded-full flex items-center justify-end pr-2 text-xs text-white font-medium" style="width:53%">14건</div></div></div>
+              <div class="flex items-center gap-3"><span class="text-sm text-gray-500 w-16">6월</span><div class="flex-1 bg-gray-100 rounded-full h-6"><div class="bg-blue-600 h-6 rounded-full flex items-center justify-end pr-2 text-xs text-white font-medium" style="width:30%">8건</div></div></div>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <h3 class="font-semibold text-gray-900 mb-4">모델별 접수 비율</h3>
+            <div class="space-y-3">
+              <div class="flex items-center gap-3"><span class="text-sm text-gray-500 w-32 truncate">AX-100 Pro</span><div class="flex-1 bg-gray-100 rounded-full h-6"><div class="bg-indigo-500 h-6 rounded-full flex items-center justify-end pr-2 text-xs text-white font-medium" style="width:65%">32%</div></div></div>
+              <div class="flex items-center gap-3"><span class="text-sm text-gray-500 w-32 truncate">WP-300</span><div class="flex-1 bg-gray-100 rounded-full h-6"><div class="bg-violet-500 h-6 rounded-full flex items-center justify-end pr-2 text-xs text-white font-medium" style="width:45%">22%</div></div></div>
+              <div class="flex items-center gap-3"><span class="text-sm text-gray-500 w-32 truncate">VC-400</span><div class="flex-1 bg-gray-100 rounded-full h-6"><div class="bg-purple-500 h-6 rounded-full flex items-center justify-end pr-2 text-xs text-white font-medium" style="width:35%">17%</div></div></div>
+              <div class="flex items-center gap-3"><span class="text-sm text-gray-500 w-32 truncate">AX-200 Ultra</span><div class="flex-1 bg-gray-100 rounded-full h-6"><div class="bg-fuchsia-500 h-6 rounded-full flex items-center justify-end pr-2 text-xs text-white font-medium" style="width:28%">14%</div></div></div>
+              <div class="flex items-center gap-3"><span class="text-sm text-gray-500 w-32 truncate">기타</span><div class="flex-1 bg-gray-100 rounded-full h-6"><div class="bg-pink-400 h-6 rounded-full flex items-center justify-end pr-2 text-xs text-white font-medium" style="width:30%">15%</div></div></div>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <h3 class="font-semibold text-gray-900 mb-4">주요 고장 유형 TOP 5</h3>
+            <div class="space-y-3">
+              <div class="flex justify-between items-center py-2 border-b border-gray-50"><span class="text-sm text-gray-700">전원 불량 / 미작동</span><span class="text-sm font-semibold text-gray-900">28%</span></div>
+              <div class="flex justify-between items-center py-2 border-b border-gray-50"><span class="text-sm text-gray-700">소음 / 진동 이상</span><span class="text-sm font-semibold text-gray-900">22%</span></div>
+              <div class="flex justify-between items-center py-2 border-b border-gray-50"><span class="text-sm text-gray-700">필터 / 부품 교체</span><span class="text-sm font-semibold text-gray-900">18%</span></div>
+              <div class="flex justify-between items-center py-2 border-b border-gray-50"><span class="text-sm text-gray-700">누수 / 물새기</span><span class="text-sm font-semibold text-gray-900">16%</span></div>
+              <div class="flex justify-between items-center py-2"><span class="text-sm text-gray-700">센서 오작동</span><span class="text-sm font-semibold text-gray-900">9%</span></div>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+            <h3 class="font-semibold text-gray-900 mb-4">처리 성과</h3>
+            <div class="space-y-4">
+              <div class="flex justify-between items-center"><span class="text-sm text-gray-600">평균 접수-확인 시간</span><span class="font-semibold text-gray-900">4.2시간</span></div>
+              <div class="flex justify-between items-center"><span class="text-sm text-gray-600">평균 수리 소요일</span><span class="font-semibold text-gray-900">2.8일</span></div>
+              <div class="flex justify-between items-center"><span class="text-sm text-gray-600">평균 총 처리일</span><span class="font-semibold text-gray-900">3.2일</span></div>
+              <div class="flex justify-between items-center"><span class="text-sm text-gray-600">고객 만족도</span><span class="font-semibold text-green-600">4.7 / 5.0</span></div>
+              <div class="flex justify-between items-center"><span class="text-sm text-gray-600">재접수율</span><span class="font-semibold text-gray-900">2.1%</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============== MODAL: Detail ============== -->
+<div id="modalDetail" class="modal-overlay" style="display:none" onclick="if(event.target===this)closeModal()">
+  <div class="modal-content">
+    <div class="p-6" id="modalBody"></div>
+  </div>
+</div>
+
+<!-- Toast Container -->
+<div id="toastContainer"></div>
+
+<script>
+// ===================== MOCK DATA =====================
+const STATUSES = ['접수완료','확인중','수리중','발송완료'];
+const STATUS_COLORS = { '접수완료':'blue', '확인중':'amber', '수리중':'violet', '발송완료':'green' };
+
+const CARRIERS = ['CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배'];
+
+let nextId = 5;
+let records = [
+  {
+    id:'AS-2026-0001', date:'2026-06-18', name:'김민수', phone:'010-1234-5678',
+    model:'AX-100 Pro (공기청정기)', serial:'AX1-20250312-0041',
+    addrPickup:'서울시 강남구 테헤란로 123 4층', addrReturn:'서울시 강남구 테헤란로 123 4층',
+    symptom:'전원 버튼을 눌러도 동작하지 않습니다. 충전은 완료된 상태이며, LED 표시등도 켜지지 않습니다.',
+    files:['고장사진_1.jpg','고장영상.mp4'],
+    status:'수리중', carrier:'', trackingNo:'',
+    history:[
+      {status:'접수완료', at:'2026-06-18 14:30', note:'온라인 접수'},
+      {status:'확인중', at:'2026-06-18 17:15', note:'증상 확인 중'},
+      {status:'수리중', at:'2026-06-19 09:00', note:'메인보드 교체 진행'}
+    ],
+    alimtalk:[
+      {at:'2026-06-18 14:31', msg:'AS 접수가 완료되었습니다. 접수번호: AS-2026-0001'},
+      {at:'2026-06-18 17:16', msg:'접수하신 제품의 상태를 확인 중입니다.'},
+      {at:'2026-06-19 09:01', msg:'수리가 시작되었습니다. 예상 소요: 2-3일'}
+    ]
+  },
+  {
+    id:'AS-2026-0002', date:'2026-06-19', name:'이지영', phone:'010-9876-5432',
+    model:'WP-300 (정수기)', serial:'WP3-20241108-0187',
+    addrPickup:'경기도 성남시 분당구 판교로 256', addrReturn:'경기도 성남시 분당구 판교로 256',
+    symptom:'정수 필터 교체 후에도 물맛이 이상하고, 간헐적으로 물이 새는 증상이 있습니다. 하단부에서 물방울이 떨어집니다.',
+    files:['누수사진.jpg'],
+    status:'확인중', carrier:'', trackingNo:'',
+    history:[
+      {status:'접수완료', at:'2026-06-19 10:20', note:'온라인 접수'},
+      {status:'확인중', at:'2026-06-20 09:00', note:'원격 진단 진행'}
+    ],
+    alimtalk:[
+      {at:'2026-06-19 10:21', msg:'AS 접수가 완료되었습니다. 접수번호: AS-2026-0002'},
+      {at:'2026-06-20 09:01', msg:'접수하신 제품의 상태를 확인 중입니다.'}
+    ]
+  },
+  {
+    id:'AS-2026-0003', date:'2026-06-15', name:'박승호', phone:'010-5555-1234',
+    model:'VC-400 (무선청소기)', serial:'VC4-20250701-0093',
+    addrPickup:'부산시 해운대구 마린시티 1로 50', addrReturn:'부산시 해운대구 마린시티 1로 50',
+    symptom:'흡입력이 현저히 떨어졌습니다. 충전은 정상적으로 되나 사용 시간이 5분도 안 됩니다. 배터리 문제 같습니다.',
+    files:['배터리캡쳐.png'],
+    status:'발송완료', carrier:'CJ대한통운', trackingNo:'6123456789012',
+    history:[
+      {status:'접수완료', at:'2026-06-15 16:45', note:'온라인 접수'},
+      {status:'확인중', at:'2026-06-16 09:30', note:'증상 확인 완료'},
+      {status:'수리중', at:'2026-06-17 10:00', note:'배터리 교체'},
+      {status:'발송완료', at:'2026-06-20 14:00', note:'CJ대한통운 6123456789012'}
+    ],
+    alimtalk:[
+      {at:'2026-06-15 16:46', msg:'AS 접수가 완료되었습니다. 접수번호: AS-2026-0003'},
+      {at:'2026-06-16 09:31', msg:'접수하신 제품의 상태를 확인 중입니다.'},
+      {at:'2026-06-17 10:01', msg:'수리가 시작되었습니다.'},
+      {at:'2026-06-20 14:01', msg:'수리가 완료되어 발송되었습니다. 운송장: CJ대한통운 6123456789012'}
+    ]
+  },
+  {
+    id:'AS-2026-0004', date:'2026-06-22', name:'최윤아', phone:'010-9876-5432',
+    model:'AX-200 Ultra (공기청정기)', serial:'AX2-20260115-0215',
+    addrPickup:'서울시 마포구 월드컵로 200', addrReturn:'서울시 마포구 월드컵로 200',
+    symptom:'자동 모드에서 센서가 미세먼지를 제대로 감지하지 못합니다. 수동 모드는 정상 작동합니다.',
+    files:[],
+    status:'접수완료', carrier:'', trackingNo:'',
+    history:[
+      {status:'접수완료', at:'2026-06-22 11:00', note:'온라인 접수'}
+    ],
+    alimtalk:[
+      {at:'2026-06-22 11:01', msg:'AS 접수가 완료되었습니다. 접수번호: AS-2026-0004'}
+    ]
+  }
+];
+
+// ===================== VIEW SWITCHING =====================
+let currentView = 'customer'; // 'customer' | 'admin'
+let currentCustomerPage = 'request';
+let currentAdminPage = 'dashboard';
+
+function switchView(view) {
+  currentView = view;
+  document.getElementById('customerView').style.display = view === 'customer' ? '' : 'none';
+  document.getElementById('adminView').style.display = view === 'admin' ? '' : 'none';
+  document.getElementById('sidebar').style.display = view === 'admin' ? 'flex' : 'none';
+  document.getElementById('mainArea').style.marginLeft = '';
+  if (view === 'admin') {
+    adminNav(currentAdminPage);
+    updateDashboard();
+  }
+}
+
+function customerNav(page) {
+  currentCustomerPage = page;
+  document.getElementById('pageRequest').style.display = page === 'request' ? '' : 'none';
+  document.getElementById('pageLookup').style.display = page === 'lookup' ? '' : 'none';
+  document.getElementById('pageSuccess').style.display = page === 'success' ? '' : 'none';
+  document.getElementById('tabRequest').className = 'view-tab' + (page === 'request' ? ' active' : '');
+  document.getElementById('tabLookup').className = 'view-tab' + (page === 'lookup' || page === 'success' ? '' : '') + (page === 'lookup' ? ' active' : '');
+  if (page === 'request') {
+    document.getElementById('tabRequest').classList.add('active');
+    document.getElementById('tabLookup').classList.remove('active');
+  } else {
+    document.getElementById('tabRequest').classList.remove('active');
+    document.getElementById('tabLookup').classList.add('active');
+  }
+}
+
+function adminNav(page) {
+  currentAdminPage = page;
+  document.getElementById('adminDashboard').style.display = page === 'dashboard' ? '' : 'none';
+  document.getElementById('adminList').style.display = page === 'list' ? '' : 'none';
+  document.getElementById('adminStats').style.display = page === 'stats' ? '' : 'none';
+  document.querySelectorAll('.sidebar-link').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.sidebar-link')[{'dashboard':0,'list':1,'stats':2}[page]].classList.add('active');
+  if (page === 'list') renderAdminList();
+  if (page === 'dashboard') updateDashboard();
+  // mobile
+  const mDash = document.getElementById('mDash');
+  const mList = document.getElementById('mList');
+  if (mDash) { mDash.className = 'text-xs px-2.5 py-1.5 rounded' + (page==='dashboard'?' bg-white/10':''); }
+  if (mList) { mList.className = 'text-xs px-2.5 py-1.5 rounded' + (page==='list'?' bg-white/10':''); }
+}
+
+// ===================== CUSTOMER: SUBMIT =====================
+let uploadedFiles = [];
+
+function toggleSameAddr() {
+  const same = document.getElementById('fSameAddr').checked;
+  const el = document.getElementById('fAddrReturn');
+  el.disabled = same;
+  if (same) el.value = '';
+}
+
+function handleFiles(files) {
+  for (const f of files) {
+    if (uploadedFiles.length >= 5) break;
+    uploadedFiles.push(f.name);
+  }
+  renderFileList();
+}
+
+function renderFileList() {
+  const c = document.getElementById('fileList');
+  c.innerHTML = uploadedFiles.map((f, i) => `
+    <div class="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2">
+      <div class="flex items-center gap-2">
+        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
+        <span class="text-sm text-gray-700">${f}</span>
+      </div>
+      <button onclick="uploadedFiles.splice(${i},1);renderFileList()" class="text-gray-400 hover:text-red-500 text-lg leading-none">&times;</button>
+    </div>
+  `).join('');
+}
+
+function submitASRequest(e) {
+  e.preventDefault();
+  const id = 'AS-2026-' + String(nextId++).padStart(4, '0');
+  const now = new Date();
+  const dateStr = now.toISOString().slice(0, 10);
+  const timeStr = now.toTimeString().slice(0, 5);
+
+  const rec = {
+    id, date: dateStr,
+    name: document.getElementById('fName').value,
+    phone: document.getElementById('fPhone').value,
+    model: document.getElementById('fModel').value,
+    serial: document.getElementById('fSerial').value,
+    addrPickup: document.getElementById('fAddrPickup').value,
+    addrReturn: document.getElementById('fSameAddr').checked ? document.getElementById('fAddrPickup').value : document.getElementById('fAddrReturn').value,
+    symptom: document.getElementById('fSymptom').value,
+    files: [...uploadedFiles],
+    status: '접수완료', carrier: '', trackingNo: '',
+    history: [{status:'접수완료', at: dateStr + ' ' + timeStr, note:'온라인 접수'}],
+    alimtalk: [{at: dateStr + ' ' + timeStr, msg:'AS 접수가 완료되었습니다. 접수번호: ' + id}]
+  };
+  records.unshift(rec);
+
+  document.getElementById('successTicket').textContent = id;
+  customerNav('success');
+  document.getElementById('asForm').reset();
+  uploadedFiles = [];
+  renderFileList();
+  showToast('AS 접수가 완료되었습니다', 'success');
+}
+
+// ===================== CUSTOMER: LOOKUP =====================
+function lookupStatus() {
+  const q = document.getElementById('lookupInput').value.trim();
+  if (!q) return;
+  const found = records.filter(r => r.id === q || r.phone === q);
+  const container = document.getElementById('lookupResult');
+
+  if (found.length === 0) {
+    container.innerHTML = `
+      <div class="bg-white rounded-xl p-8 shadow-sm border border-gray-100 text-center">
+        <svg class="w-16 h-16 text-gray-200 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <p class="text-gray-500 font-medium">조회 결과가 없습니다</p>
+        <p class="text-sm text-gray-400 mt-1">접수번호 또는 연락처를 다시 확인해 주세요.</p>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = found.map(r => {
+    const si = STATUSES.indexOf(r.status);
+    return `
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 mb-4 overflow-hidden">
+      <!-- Header -->
+      <div class="p-5 border-b border-gray-50">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-lg font-bold text-gray-900">${r.id}</span>
+          <span class="badge badge-${r.status}">${r.status}</span>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+          <div><span class="text-gray-400">모델</span><p class="font-medium text-gray-900">${r.model.split('(')[0].trim()}</p></div>
+          <div><span class="text-gray-400">시리얼</span><p class="font-medium text-gray-900">${r.serial}</p></div>
+          <div><span class="text-gray-400">접수일</span><p class="font-medium text-gray-900">${r.date}</p></div>
+          <div><span class="text-gray-400">고객명</span><p class="font-medium text-gray-900">${r.name}</p></div>
+        </div>
+      </div>
+
+      <!-- Progress -->
+      <div class="px-5 py-6">
+        <div class="flex items-start">
+          ${STATUSES.map((s, i) => {
+            const done = i < si;
+            const active = i === si;
+            const cls = done ? 'done' : active ? 'active' : 'pending';
+            const icon = done ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>' : (i + 1);
+            const line = i < STATUSES.length - 1 ? `<div class="step-line ${done ? 'done' : 'pending'}"></div>` : '';
+            return `<div class="step">${line}<div class="step-circle ${cls}">${icon}</div><span class="text-xs mt-2 ${active?'font-semibold text-gray-900':'text-gray-400'}">${s}</span></div>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <!-- Tracking -->
+      ${r.status === '발송완료' && r.trackingNo ? `
+      <div class="mx-5 mb-4 bg-green-50 border border-green-100 rounded-lg p-4">
+        <p class="text-sm font-medium text-green-800 mb-1">배송 정보</p>
+        <p class="text-sm text-green-700">${r.carrier} : ${r.trackingNo}</p>
+      </div>` : ''}
+
+      <!-- Timeline -->
+      <div class="px-5 pb-5">
+        <p class="text-sm font-medium text-gray-700 mb-3">처리 이력</p>
+        <div class="space-y-3">
+          ${r.history.map((h, idx) => `
+            <div class="flex gap-3">
+              <div class="flex flex-col items-center">
+                <div class="w-2.5 h-2.5 rounded-full ${idx === r.history.length-1 ? 'bg-blue-500' : 'bg-gray-300'}"></div>
+                ${idx < r.history.length-1 ? '<div class="w-px flex-1 bg-gray-200"></div>' : ''}
+              </div>
+              <div class="pb-3">
+                <div class="flex items-center gap-2">
+                  <span class="badge badge-${h.status} text-xs">${h.status}</span>
+                  <span class="text-xs text-gray-400">${h.at}</span>
+                </div>
+                <p class="text-sm text-gray-600 mt-0.5">${h.note}</p>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ===================== ADMIN: DASHBOARD =====================
+function updateDashboard() {
+  const total = records.length;
+  const processing = records.filter(r => r.status === '확인중' || r.status === '수리중').length;
+  const done = records.filter(r => r.status === '발송완료').length;
+
+  document.getElementById('kpiTotal').textContent = total;
+  document.getElementById('kpiProcessing').textContent = processing;
+  document.getElementById('kpiDone').textContent = done;
+
+  // Recent table
+  const tbody = document.getElementById('dashRecentTable');
+  tbody.innerHTML = records.slice(0, 5).map(r => `
+    <tr class="cursor-pointer" onclick="openDetail('${r.id}')">
+      <td class="font-medium text-blue-600">${r.id}</td>
+      <td>${r.name}</td>
+      <td class="text-gray-500">${r.model.split('(')[0].trim()}</td>
+      <td><span class="badge badge-${r.status}">${r.status}</span></td>
+      <td class="text-gray-400">${r.date}</td>
+    </tr>`).join('');
+
+  // Status bars
+  const statusCounts = {};
+  STATUSES.forEach(s => statusCounts[s] = 0);
+  records.forEach(r => statusCounts[r.status]++);
+  const barColors = {'접수완료':'bg-blue-500','확인중':'bg-amber-500','수리중':'bg-violet-500','발송완료':'bg-green-500'};
+  document.getElementById('statusBars').innerHTML = STATUSES.map(s => `
+    <div>
+      <div class="flex justify-between text-sm mb-1"><span class="text-gray-600">${s}</span><span class="font-semibold">${statusCounts[s]}건</span></div>
+      <div class="bg-gray-100 rounded-full h-2.5"><div class="${barColors[s]} h-2.5 rounded-full transition-all" style="width:${total?Math.round(statusCounts[s]/total*100):0}%"></div></div>
+    </div>`).join('');
+
+  // Model bars
+  const modelCounts = {};
+  records.forEach(r => { const m = r.model.split('(')[0].trim(); modelCounts[m] = (modelCounts[m]||0) + 1; });
+  document.getElementById('modelBars').innerHTML = Object.entries(modelCounts).sort((a,b) => b[1]-a[1]).map(([m,c]) => `
+    <div class="flex justify-between text-xs"><span class="text-gray-500 truncate">${m}</span><span class="font-medium text-gray-700">${c}건</span></div>`).join('');
+
+  // Alimtalk log
+  const allAlim = [];
+  records.forEach(r => r.alimtalk.forEach(a => allAlim.push({...a, name: r.name, id: r.id})));
+  allAlim.sort((a, b) => b.at.localeCompare(a.at));
+  document.getElementById('alimtalkLog').innerHTML = allAlim.slice(0, 6).map(a => `
+    <div class="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
+      <div class="w-8 h-8 bg-yellow-100 rounded-full flex items-center justify-center flex-shrink-0">
+        <svg class="w-4 h-4 text-yellow-600" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 5.82 2 10.5c0 2.95 1.93 5.53 4.78 6.96L5.5 22l4.08-2.38c.78.12 1.59.18 2.42.18 5.52 0 10-3.82 10-8.5S17.52 2 12 2z"/></svg>
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2 mb-0.5"><span class="text-sm font-medium text-gray-900">${a.name}</span><span class="text-xs text-gray-400">${a.id}</span></div>
+        <p class="text-sm text-gray-600">${a.msg}</p>
+        <p class="text-xs text-gray-400 mt-0.5">${a.at}</p>
+      </div>
+    </div>`).join('');
+}
+
+// ===================== ADMIN: LIST =====================
+function renderAdminList() {
+  const status = document.getElementById('filterStatus').value;
+  const search = document.getElementById('filterSearch').value.toLowerCase();
+  let filtered = records;
+  if (status) filtered = filtered.filter(r => r.status === status);
+  if (search) filtered = filtered.filter(r =>
+    r.id.toLowerCase().includes(search) || r.name.includes(search) || r.model.toLowerCase().includes(search) || r.phone.includes(search)
+  );
+
+  document.getElementById('adminListTable').innerHTML = filtered.map(r => `
+    <tr>
+      <td class="font-medium text-blue-600 cursor-pointer" onclick="openDetail('${r.id}')">${r.id}</td>
+      <td class="text-gray-500">${r.date}</td>
+      <td>${r.name}</td>
+      <td class="text-gray-500 tabular-nums">${r.phone}</td>
+      <td>${r.model.split('(')[0].trim()}</td>
+      <td><span class="badge badge-${r.status}">${r.status}</span></td>
+      <td class="text-gray-400 text-xs">${r.trackingNo ? r.carrier + ' ' + r.trackingNo : '-'}</td>
+      <td>
+        <div class="flex gap-1">
+          <button onclick="openDetail('${r.id}')" class="btn btn-secondary btn-sm">상세</button>
+          ${r.status !== '발송완료' ? `<button onclick="openStatusChange('${r.id}')" class="btn btn-primary btn-sm">상태변경</button>` : ''}
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+// ===================== ADMIN: DETAIL MODAL =====================
+function openDetail(id) {
+  const r = records.find(x => x.id === id);
+  if (!r) return;
+  const si = STATUSES.indexOf(r.status);
+
+  document.getElementById('modalBody').innerHTML = `
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h2 class="text-xl font-bold text-gray-900">${r.id}</h2>
+        <span class="badge badge-${r.status} mt-1">${r.status}</span>
+      </div>
+      <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 text-2xl">&times;</button>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-4 mb-6">
+      <div class="space-y-2 text-sm">
+        <p><span class="text-gray-400 w-20 inline-block">고객명</span> <span class="font-medium">${r.name}</span></p>
+        <p><span class="text-gray-400 w-20 inline-block">연락처</span> <span class="font-medium tabular-nums">${r.phone}</span></p>
+        <p><span class="text-gray-400 w-20 inline-block">모델</span> <span class="font-medium">${r.model}</span></p>
+        <p><span class="text-gray-400 w-20 inline-block">시리얼</span> <span class="font-medium">${r.serial}</span></p>
+        <p><span class="text-gray-400 w-20 inline-block">접수일</span> <span class="font-medium">${r.date}</span></p>
+      </div>
+      <div class="space-y-2 text-sm">
+        <p><span class="text-gray-400 w-20 inline-block">회수지</span> <span class="font-medium">${r.addrPickup}</span></p>
+        <p><span class="text-gray-400 w-20 inline-block">수령지</span> <span class="font-medium">${r.addrReturn}</span></p>
+        ${r.trackingNo ? `<p><span class="text-gray-400 w-20 inline-block">송장</span> <span class="font-medium">${r.carrier} ${r.trackingNo}</span></p>` : ''}
+      </div>
+    </div>
+
+    <div class="bg-gray-50 rounded-lg p-4 mb-6">
+      <p class="text-sm font-medium text-gray-700 mb-1">고장 증상</p>
+      <p class="text-sm text-gray-600">${r.symptom}</p>
+      ${r.files.length ? `
+        <div class="mt-3 flex flex-wrap gap-2">
+          ${r.files.map(f => `<span class="text-xs bg-white border border-gray-200 rounded px-2 py-1 text-gray-500">📎 ${f}</span>`).join('')}
+        </div>` : ''}
+    </div>
+
+    <div class="mb-6">
+      <p class="text-sm font-medium text-gray-700 mb-3">처리 이력</p>
+      <div class="space-y-2">
+        ${r.history.map(h => `
+          <div class="flex items-center gap-3 text-sm">
+            <span class="badge badge-${h.status} text-xs w-16 justify-center">${h.status}</span>
+            <span class="text-gray-400 tabular-nums text-xs">${h.at}</span>
+            <span class="text-gray-600">${h.note}</span>
+          </div>`).join('')}
+      </div>
+    </div>
+
+    ${r.status !== '발송완료' ? `
+    <div class="flex gap-2 pt-4 border-t border-gray-100">
+      <button onclick="closeModal();openStatusChange('${r.id}')" class="btn btn-primary flex-1 justify-center">상태 변경</button>
+      <button onclick="closeModal()" class="btn btn-secondary flex-1 justify-center">닫기</button>
+    </div>` : `
+    <div class="flex gap-2 pt-4 border-t border-gray-100">
+      <button onclick="closeModal()" class="btn btn-secondary flex-1 justify-center">닫기</button>
+    </div>`}
+  `;
+  document.getElementById('modalDetail').style.display = '';
+}
+
+function closeModal() {
+  document.getElementById('modalDetail').style.display = 'none';
+}
+
+// ===================== ADMIN: STATUS CHANGE =====================
+function openStatusChange(id) {
+  const r = records.find(x => x.id === id);
+  if (!r) return;
+  const si = STATUSES.indexOf(r.status);
+  const nextStatus = STATUSES[si + 1];
+  if (!nextStatus) return;
+
+  const needsTracking = nextStatus === '발송완료';
+
+  document.getElementById('modalBody').innerHTML = `
+    <div class="flex items-center justify-between mb-6">
+      <h2 class="text-xl font-bold text-gray-900">상태 변경</h2>
+      <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 text-2xl">&times;</button>
+    </div>
+
+    <div class="bg-gray-50 rounded-lg p-4 mb-6">
+      <div class="flex items-center gap-3">
+        <span class="badge badge-${r.status}">${r.status}</span>
+        <svg class="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+        <span class="badge badge-${nextStatus}">${nextStatus}</span>
+      </div>
+      <p class="text-sm text-gray-500 mt-2">${r.id} · ${r.name} · ${r.model.split('(')[0].trim()}</p>
+    </div>
+
+    ${needsTracking ? `
+    <div class="space-y-4 mb-6">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">택배사 <span class="text-red-500">*</span></label>
+        <select id="scCarrier" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+          ${CARRIERS.map(c => `<option>${c}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">운송장 번호 <span class="text-red-500">*</span></label>
+        <input id="scTracking" type="text" placeholder="운송장 번호 입력" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none" value="${Math.floor(6000000000000 + Math.random() * 999999999).toString()}">
+      </div>
+    </div>` : `
+    <div class="mb-6">
+      <label class="block text-sm font-medium text-gray-700 mb-1">메모</label>
+      <input id="scNote" type="text" placeholder="처리 내용 입력 (선택)" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+    </div>`}
+
+    <div class="bg-yellow-50 border border-yellow-100 rounded-lg p-3 mb-6">
+      <p class="text-sm text-yellow-700">
+        <span class="font-medium">알림톡 발송</span>: 상태 변경 시 고객에게 카카오 알림톡이 자동 발송됩니다.
+      </p>
+    </div>
+
+    <div class="flex gap-2">
+      <button onclick="confirmStatusChange('${id}','${nextStatus}')" class="btn btn-primary flex-1 justify-center">변경 확인</button>
+      <button onclick="closeModal()" class="btn btn-secondary flex-1 justify-center">취소</button>
+    </div>
+  `;
+  document.getElementById('modalDetail').style.display = '';
+}
+
+function confirmStatusChange(id, newStatus) {
+  const r = records.find(x => x.id === id);
+  if (!r) return;
+
+  const now = new Date();
+  const dateStr = now.toISOString().slice(0, 10);
+  const timeStr = now.toTimeString().slice(0, 5);
+  const at = dateStr + ' ' + timeStr;
+
+  let note = '';
+  if (newStatus === '발송완료') {
+    const carrier = document.getElementById('scCarrier').value;
+    const tracking = document.getElementById('scTracking').value;
+    if (!tracking) { showToast('운송장 번호를 입력하세요', 'error'); return; }
+    r.carrier = carrier;
+    r.trackingNo = tracking;
+    note = carrier + ' ' + tracking;
+    r.alimtalk.push({at, msg: `수리가 완료되어 발송되었습니다. 운송장: ${carrier} ${tracking}`});
+  } else if (newStatus === '확인중') {
+    note = document.getElementById('scNote')?.value || '증상 확인 중';
+    r.alimtalk.push({at, msg: '접수하신 제품의 상태를 확인 중입니다.'});
+  } else if (newStatus === '수리중') {
+    note = document.getElementById('scNote')?.value || '수리 진행';
+    r.alimtalk.push({at, msg: '수리가 시작되었습니다.'});
+  }
+
+  r.status = newStatus;
+  r.history.push({status: newStatus, at, note});
+
+  closeModal();
+  renderAdminList();
+  updateDashboard();
+  showToast(`${r.id} 상태가 [${newStatus}]로 변경되었습니다. 알림톡이 발송되었습니다.`, 'success');
+}
+
+// ===================== TOAST =====================
+function showToast(msg, type = '') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = 'toast' + (type ? ' toast-' + type : '');
+  const icon = type === 'success'
+    ? '<svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+    : type === 'error'
+    ? '<svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+    : '';
+  toast.innerHTML = icon + `<span>${msg}</span>`;
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), 2800);
+}
+
+// ===================== INIT =====================
+updateDashboard();
+</script>
+
+</body>
+</html>
